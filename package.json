@@ -1,0 +1,12 @@
+{
+  "name": "jee-prep-tracker",
+  "version": "1.0.0",
+  "description": "JEE Prep Master Calendar & Precision Roadmap (Nov 15 - Jan 20)",
+  "scripts": {
+    "test": "node test.js",
+    "deploy": "wrangler pages deploy . --project-name=jee-prep-tracker"
+  },
+  "keywords": ["jee", "study-tracker", "cloudflare-pages"],
+  "author": "",
+  "license": "MIT"
+}

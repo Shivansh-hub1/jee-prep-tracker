@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JEE Prep Master Calendar (Nov 15 – Jan 20)</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- App Header -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="header-top">
+        <div class="brand-section">
+          <div class="brand-icon">JEE</div>
+          <div class="brand-title">
+            <h1>JEE Prep Master Tracker</h1>
+            <p>Nov 15 – Jan 20 | Day-by-Day Precision Roadmap</p>
+          </div>
+        </div>
+
+        <!-- Date Simulator & Exam Countdown -->
+        <div class="countdown-box">
+          <div class="date-override-wrapper">
+            <label for="currentDateInput" style="font-size: 0.75rem; color: var(--text-muted);">Current Date:</label>
+            <input type="date" id="currentDateInput" class="date-override-input" value="2026-11-16">
+          </div>
+          <div class="countdown-stat">
+            <div class="countdown-number" id="daysLeftNum">65</div>
+            <div class="countdown-label">Days to Exam Day</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Metrics & Master Progress -->
+      <div class="header-metrics">
+        <div class="metric-card progress-metric-card">
+          <div class="metric-header">
+            <span>Overall Roadmap Completion</span>
+            <span id="overallPercentText" style="font-weight: 800; color: #38bdf8;">0%</span>
+          </div>
+          <!-- Accessible semantic progress bar styled according to modern web guidance -->
+          <progress id="masterProgressBar" value="0" max="100" aria-label="Overall JEE Prep Completion"></progress>
+          <div style="font-size: 0.72rem; color: var(--text-muted); display: flex; justify-content: space-between;">
+            <span id="tasksCompletedRatio">0 / 0 tasks completed</span>
+            <span id="activePhasePill" style="color: #a5b4fc; font-weight: 600;">Phase 1: High-Yield</span>
+          </div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-header">
+            <span>⚡ Physics</span>
+          </div>
+          <div class="metric-value" id="phyProgressText" style="color: var(--color-physics);">0%</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-header">
+            <span>📐 Maths</span>
+          </div>
+          <div class="metric-value" id="mathProgressText" style="color: var(--color-maths);">0%</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-header">
+            <span>🧪 Chemistry</span>
+          </div>
+          <div class="metric-value" id="chemProgressText" style="color: var(--color-chem);">0%</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-header">
+            <span>📝 Mocks Taken</span>
+          </div>
+          <div class="metric-value" id="mocksCountText" style="color: var(--color-mock);">0 / 19</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Nav Tabs -->
+  <nav class="nav-tabs" aria-label="Main Navigation">
+    <button class="nav-tab-btn active" data-tab="roadmap">📅 Calendar Roadmap</button>
+    <button class="nav-tab-btn" data-tab="today">🎯 Today's Focus</button>
+    <button class="nav-tab-btn" data-tab="timer">⏱️ JEE Study Timer</button>
+    <button class="nav-tab-btn" data-tab="errorbook">📓 Error Book & Mock Tracker</button>
+    <button class="nav-tab-btn" data-tab="rules">💡 Strategy & Rules</button>
+  </nav>
+
+  <!-- Main Content Area -->
+  <main class="main-content">
+
+    <!-- TAB 1: CALENDAR ROADMAP -->
+    <section id="tab-roadmap" class="tab-pane active">
+      <!-- 3 Golden Rules Bar -->
+      <div class="golden-rules-banner">
+        <div class="golden-rules-title">
+          <h2>⚡ The 3 Golden Rules for Every Single Chapter</h2>
+          <span style="font-size: 0.75rem; color: #a5b4fc; font-weight: 600;">Mandatory Protocol</span>
+        </div>
+        <div class="golden-rules-grid">
+          <div class="rule-pill-card">
+            <div class="rule-pill-head">
+              <span>1. Watch ONE-SHOT Video</span>
+              <span class="rule-badge">Max 2.5 hrs</span>
+            </div>
+            <p>1.5x speed. Strictly cap at 2.5 hours. Get the core theory, formulas, and derivations fast.</p>
+          </div>
+          <div class="rule-pill-card">
+            <div class="rule-pill-head">
+              <span>2. Read NCERT / Short Notes</span>
+              <span class="rule-badge">45 Mins</span>
+            </div>
+            <p>Focused read of short formula notes, highlights, and direct inorganic/organic NCERT lines.</p>
+          </div>
+          <div class="rule-pill-card">
+            <div class="rule-pill-head">
+              <span>3. Solve 30 to 40 Recent PYQs</span>
+              <span class="rule-badge">2022–2026 PYQs</span>
+            </div>
+            <p>Stop reading theory when you start PYQs; learn the rest through step-by-step solutions.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Roadmap Filter Bar -->
+      <div class="filter-bar">
+        <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-muted); margin-right: 0.5rem;">Filter:</span>
+        <button class="filter-btn active" data-filter="all">All Phases</button>
+        <button class="filter-btn" data-filter="today">Today's Block</button>
+        <button class="filter-btn" data-filter="p1">Phase 1 (Nov 15-30)</button>
+        <button class="filter-btn" data-filter="p2">Phase 2 (Dec 01-20)</button>
+        <button class="filter-btn" data-filter="p3">Phase 3 (Dec 22-Jan 05)</button>
+        <button class="filter-btn" data-filter="p4">Phase 4 (Jan 06-20)</button>
+        <button class="filter-btn" data-filter="incomplete">Pending Only</button>
+      </div>
+
+      <!-- Roadmap Phases Container (Rendered dynamically) -->
+      <div id="roadmapContainer"></div>
+    </section>
+
+    <!-- TAB 2: TODAY'S FOCUS -->
+    <section id="tab-today" class="tab-pane">
+      <div class="today-view-container">
+        <div class="today-main-card">
+          <div class="today-banner">
+            <div>
+              <span style="font-size: 0.75rem; text-transform: uppercase; font-weight: 800; color: #38bdf8;">Current Calendar Day</span>
+              <h2 id="todayDateHeading" style="font-size: 1.3rem; margin-top: 0.2rem;">November 16, 2026</h2>
+              <p id="todayPhaseSubtitle" style="font-size: 0.85rem; color: var(--text-secondary);"></p>
+            </div>
+            <div id="todayProgressBadge" class="block-completion-badge" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">
+              0 / 9 Tasks Done Today
+            </div>
+          </div>
+
+          <div id="todayBlockContent">
+            <!-- Dynamic Active Block Content -->
+          </div>
+        </div>
+
+        <!-- Today Quick Side Panel -->
+        <div style="display: flex; flex-direction: column; gap: 1rem;">
+          <div class="block-card" style="border-top: 3px solid #38bdf8;">
+            <h3 style="font-size: 1rem; margin-bottom: 0.75rem; color: #f1f5f9;">⚡ Quick Timer Launcher</h3>
+            <p style="font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 1rem;">
+              Jump right into a timed session for your active chapter:
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+              <button class="btn-primary" onclick="App.launchTimerPreset('oneshot')">▶ 2.5h One-Shot Session</button>
+              <button class="btn-secondary" onclick="App.launchTimerPreset('ncert')">📖 45m NCERT / Notes</button>
+              <button class="btn-secondary" onclick="App.launchTimerPreset('pyq')">✏️ 60m PYQ Sprint (30-40 Qs)</button>
+            </div>
+          </div>
+
+          <div class="block-card">
+            <h3 style="font-size: 1rem; margin-bottom: 0.75rem; color: #f1f5f9;">📝 Daily Study Notes</h3>
+            <textarea id="todayNotesInput" class="form-textarea" placeholder="Note down key formula traps, tricky questions, or reminders for today..." style="min-height: 120px;"></textarea>
+            <button class="btn-secondary" style="margin-top: 0.5rem; width: 100%;" onclick="App.saveTodayNotes()">Save Notes</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: JEE STUDY TIMER -->
+    <section id="tab-timer" class="tab-pane">
+      <div class="timer-container">
+        <h2 style="font-size: 1.5rem; font-weight: 800; color: #f8fafc;">JEE Focus Timer</h2>
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-top: 0.25rem;">
+          Strict adherence to JEE prep timeboxing. Built-in audio chime on completion.
+        </p>
+
+        <div class="timer-display-box">
+          <div class="timer-time" id="timerDisplay">02:30:00</div>
+          <div class="timer-mode-label" id="timerModeLabel">One-Shot Video (1.5x Speed)</div>
+        </div>
+
+        <div class="timer-presets">
+          <button class="timer-preset-btn active" data-preset="oneshot" data-minutes="150">⚡ 2.5h One-Shot</button>
+          <button class="timer-preset-btn" data-preset="ncert" data-minutes="45">📖 45m NCERT/Notes</button>
+          <button class="timer-preset-btn" data-preset="pyq" data-minutes="60">🎯 60m PYQ Sprint</button>
+          <button class="timer-preset-btn" data-preset="mock" data-minutes="180">📝 3h Mock Exam</button>
+          <button class="timer-preset-btn" data-preset="analysis" data-minutes="180">🔍 3h Mock Analysis</button>
+          <button class="timer-preset-btn" data-preset="break" data-minutes="10">☕ 10m Power Break</button>
+        </div>
+
+        <div class="timer-controls">
+          <button id="timerToggleBtn" class="btn-timer-primary" onclick="App.toggleTimer()">Start Session</button>
+          <button class="btn-secondary" onclick="App.resetTimer()">Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ERROR BOOK & MOCK TRACKER -->
+    <section id="tab-errorbook" class="tab-pane">
+      <div class="error-book-container">
+        
+        <!-- Mock Test Scorecard Form -->
+        <div class="error-form-card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <div>
+              <h2 style="font-size: 1.2rem; font-weight: 800; color: #f8fafc;">📝 Mock Test Scorecard & Breakdown</h2>
+              <p style="font-size: 0.8rem; color: var(--text-secondary);">Log full test shifts (Nov 30 Mock 1, Dec 21 Mock 2, Jan Mocks, Phase 4 daily shifts)</p>
+            </div>
+          </div>
+
+          <form id="mockTestForm" onsubmit="App.saveMockEntry(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="mockName">Paper / Shift Name</label>
+                <input type="text" id="mockName" class="form-input" placeholder="e.g. 2024 Jan 27 Shift 1" required>
+              </div>
+              <div class="form-group">
+                <label for="mockDate">Test Date</label>
+                <input type="date" id="mockDate" class="form-input" required>
+              </div>
+              <div class="form-group">
+                <label for="scorePhy">Physics Score (/100)</label>
+                <input type="number" id="scorePhy" class="form-input" min="-25" max="100" placeholder="0 - 100" required>
+              </div>
+              <div class="form-group">
+                <label for="scoreChem">Chemistry Score (/100)</label>
+                <input type="number" id="scoreChem" class="form-input" min="-25" max="100" placeholder="0 - 100" required>
+              </div>
+              <div class="form-group">
+                <label for="scoreMath">Maths Score (/100)</label>
+                <input type="number" id="scoreMath" class="form-input" min="-25" max="100" placeholder="0 - 100" required>
+              </div>
+              <div class="form-group">
+                <label for="mockBlunders">Blunder Qs Count (Silly mistakes)</label>
+                <input type="number" id="mockBlunders" class="form-input" min="0" placeholder="Number of blunders" required>
+              </div>
+              <div class="form-group">
+                <label for="mockUnsolved">Didn't Know Qs (Concept gap)</label>
+                <input type="number" id="mockUnsolved" class="form-input" min="0" placeholder="Questions didn't know" required>
+              </div>
+            </div>
+            <button type="submit" class="btn-primary">+ Save Mock Test Score</button>
+          </form>
+
+          <!-- Mock Log Table -->
+          <div style="margin-top: 1.5rem; overflow-x: auto;">
+            <table class="error-list-table" id="mockHistoryTable">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Test Name</th>
+                  <th>Physics</th>
+                  <th>Chemistry</th>
+                  <th>Maths</th>
+                  <th>Total (/300)</th>
+                  <th>Blunders</th>
+                  <th>Concept Gaps</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="mockHistoryBody">
+                <!-- Dynamic mock rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Error Book Log Form -->
+        <div class="error-form-card">
+          <div style="margin-bottom: 1rem;">
+            <h2 style="font-size: 1.2rem; font-weight: 800; color: #f8fafc;">📓 Chapter Error Book Journal</h2>
+            <p style="font-size: 0.8rem; color: var(--text-secondary);">Log every question you missed during PYQs or Mocks to eliminate repetitive mistakes</p>
+          </div>
+
+          <form id="errorJournalForm" onsubmit="App.saveErrorLog(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="errSubject">Subject</label>
+                <select id="errSubject" class="form-select" required>
+                  <option value="Physics">Physics</option>
+                  <option value="Chemistry">Chemistry</option>
+                  <option value="Maths">Maths</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="errChapter">Chapter Name</label>
+                <input type="text" id="errChapter" class="form-input" placeholder="e.g. Modern Physics I, Coordination..." required>
+              </div>
+              <div class="form-group">
+                <label for="errType">Mistake Category</label>
+                <select id="errType" class="form-select" required>
+                  <option value="Blunder">Silly / Calculation Blunder (Lost easy marks)</option>
+                  <option value="Concept">Didn't Know / Concept Gap</option>
+                  <option value="Formula">Formula Forgotten / Misapplied</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 1rem;">
+              <label for="errQuestion">Question Summary / Concept Trap</label>
+              <textarea id="errQuestion" class="form-textarea" placeholder="Explain the question or where you slipped..." required></textarea>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 1rem;">
+              <label for="errRemedy">Key Takeaway / Remedy (How to solve next time)</label>
+              <textarea id="errRemedy" class="form-textarea" placeholder="The exact lesson or formula note to prevent this..." required></textarea>
+            </div>
+
+            <button type="submit" class="btn-primary">+ Add to Error Book</button>
+          </form>
+
+          <!-- Error Book Table -->
+          <div style="margin-top: 1.5rem; overflow-x: auto;">
+            <table class="error-list-table" id="errorLogTable">
+              <thead>
+                <tr>
+                  <th>Subject</th>
+                  <th>Chapter</th>
+                  <th>Category</th>
+                  <th>Question Trap</th>
+                  <th>Lesson & Remedy</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="errorLogBody">
+                <!-- Dynamic error rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- TAB 5: STRATEGY & BACKUP -->
+    <section id="tab-rules" class="tab-pane">
+      <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+        
+        <div class="block-card">
+          <h2 style="font-size: 1.25rem; font-weight: 800; color: #f8fafc; margin-bottom: 0.5rem;">
+            🎯 4-Phase Strategy Breakdown
+          </h2>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1rem;">
+            <div class="rule-pill-card" style="border-left: 3px solid #38bdf8;">
+              <h3 style="color: #38bdf8; font-size: 0.95rem;">Phase 1: High-Yield Rebuild (Nov 15 – Nov 30)</h3>
+              <p><strong>Goal:</strong> Secure 60–70 marks fast. Zero prerequisite 11th dependencies. Covers Modern Physics, Matrices, Bonding, Coordination, Electricity, Vectors, 3D Geometry.</p>
+              <p style="margin-top: 0.35rem; color: #a5b4fc;">Ends with FULL MOCK TEST 1 (2024 Jan Shift) on Nov 30 evening.</p>
+            </div>
+
+            <div class="rule-pill-card" style="border-left: 3px solid #fbbf24;">
+              <h3 style="color: #fbbf24; font-size: 0.95rem;">Phase 2: Core Weightage Push (Dec 01 – Dec 20)</h3>
+              <p><strong>Goal:</strong> Add 70–80 marks. 12th Organic backbone (GOC, Haloalkanes, Aldehydes, Amines) & Core Calculus/Thermal (Ray Optics, LCD, Integration, AC, Thermo).</p>
+              <p style="margin-top: 0.35rem; color: #a5b4fc;">Ends with FULL MOCK TEST 2 + strict 3-hour analysis on Dec 21.</p>
+            </div>
+
+            <div class="rule-pill-card" style="border-left: 3px solid #34d399;">
+              <h3 style="color: #34d399; font-size: 0.95rem;">Phase 3: Patch-Up & Scoring Boost (Dec 22 – Jan 05)</h3>
+              <p><strong>Goal:</strong> Mechanics fundamentals, Straight Lines, Circles, Binomial, Equilibrium, Named reactions, and full backlogs sweep.</p>
+              <p style="margin-top: 0.35rem; color: #a5b4fc;">Features FULL MOCK TEST 3 & MOCK TEST 4 between Jan 02 – Jan 05.</p>
+            </div>
+
+            <div class="rule-pill-card" style="border-left: 3px solid #f43f5e;">
+              <h3 style="color: #f43f5e; font-size: 0.95rem;">Phase 4: The Final 15-Day Lock-In (Jan 06 – Exam Day)</h3>
+              <p><strong>Strict Rule:</strong> NO NEW CHAPTERS. Zero theoretical exploration.</p>
+              <p style="margin-top: 0.35rem;">Daily 3-slot routine: Morning 3-hour test (9am-12pm), Afternoon analysis (2pm-5pm), Evening triple revision (6pm-9:30pm).</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Management & Backup -->
+        <div class="block-card">
+          <h2 style="font-size: 1.15rem; font-weight: 800; color: #f8fafc; margin-bottom: 0.5rem;">
+            💾 Data Management & Backup
+          </h2>
+          <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 1rem;">
+            All your task checkboxes, mock scores, and error journal entries are stored persistently in your browser's localStorage. You can export a JSON backup anytime or print your plan.
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
+            <button class="btn-primary" onclick="App.exportData()">📥 Export Backup (JSON)</button>
+            <label class="btn-secondary" style="cursor: pointer; display: inline-flex; align-items: center;">
+              📤 Import Backup (JSON)
+              <input type="file" id="importFileInput" accept=".json" style="display: none;" onchange="App.importData(event)">
+            </label>
+            <button class="btn-secondary" onclick="window.print()">🖨️ Print Roadmap</button>
+            <button class="btn-secondary" style="color: #f87171; border-color: rgba(239, 68, 68, 0.4);" onclick="App.resetProgress()">⚠️ Reset All Progress</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="appToast" class="toast-notice" role="status" aria-live="polite">
+    <span id="toastIcon">✓</span>
+    <span id="toastMessage">Changes saved</span>
+  </div>
+
+  <!-- Scripts -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
