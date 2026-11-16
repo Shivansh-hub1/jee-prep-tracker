@@ -1,35 +1,22 @@
-// JEE Prep Master App Logic
+// JEE Prep Master App Logic — Claude Editorial System
 (function() {
   'use strict';
 
-  const STORAGE_KEY = 'JEE_PREP_TRACKER_V1';
+  const STORAGE_KEY = 'JEE_PREP_CLAUDE_V2';
 
-  // Default state
+  // State
   let state = {
-    tasks: {}, // { taskId: boolean }
+    tasks: {}, // { [taskId]: boolean }
+    pyqCounts: {}, // { [chapterKey]: number }
+    confidence: {}, // { [chapterKey]: 'red' | 'amber' | 'green' }
     mocks: [], // [ { id, name, date, phy, chem, math, total, blunders, unsolved } ]
     errors: [], // [ { id, subject, chapter, type, question, remedy, date } ]
-    notes: {}, // { date: string }
-    simulatedDate: '2026-11-16'
+    notes: {}, // { [date]: string }
+    studyHours: {}, // { [date]: number }
+    simulatedDate: '2026-11-16',
+    searchQuery: ''
   };
 
-  // Timer State
-  let timerInterval = null;
-  let timerSecondsLeft = 150 * 60; // 2.5 hours default
-  let timerTotalSeconds = 150 * 60;
-  let timerIsRunning = false;
-  let currentPreset = 'oneshot';
-
-  const PRESETS = {
-    oneshot: { minutes: 150, label: 'One-Shot Video (1.5x Speed)' },
-    ncert: { minutes: 45, label: 'NCERT / Short Notes' },
-    pyq: { minutes: 60, label: 'PYQ Sprint (30-40 Questions)' },
-    mock: { minutes: 180, label: 'Full 3-Hour Mock Paper' },
-    analysis: { minutes: 180, label: 'Detailed 3-Hour Paper Analysis' },
-    break: { minutes: 10, label: 'Power Break' }
-  };
-
-  // Initialize
   function init() {
     loadState();
     setupEventListeners();
@@ -37,7 +24,6 @@
     renderAll();
   }
 
-  // Load state from localStorage
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -50,37 +36,44 @@
     }
   }
 
-  // Save state
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
-      console.error('Failed to save state to localStorage:', e);
+      console.error('Failed to save state:', e);
     }
     updateMetrics();
   }
 
-  // Setup Event Listeners
   function setupEventListeners() {
     // Navigation Tabs
-    document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+    document.querySelectorAll('.category-tab').forEach(btn => {
       btn.addEventListener('click', () => {
         const targetTab = btn.getAttribute('data-tab');
         switchTab(targetTab);
       });
     });
 
-    // Filters
-    document.querySelectorAll('.filter-btn').forEach(btn => {
+    // Roadmap Filter Pills
+    document.querySelectorAll('.filter-pill').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const filter = btn.getAttribute('data-filter');
         renderRoadmap(filter);
       });
     });
 
-    // Date Simulator Input
+    // Roadmap Search Input
+    const searchInput = document.getElementById('roadmapSearchInput');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value.toLowerCase().trim();
+        renderRoadmap(getCurrentFilter());
+      });
+    }
+
+    // Date Selector Input
     const dateInput = document.getElementById('currentDateInput');
     if (dateInput) {
       dateInput.value = state.simulatedDate;
@@ -93,36 +86,28 @@
         showToast('Date updated to ' + state.simulatedDate);
       });
     }
-
-    // Timer Presets
-    document.querySelectorAll('.timer-preset-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const presetKey = btn.getAttribute('data-preset');
-        setTimerPreset(presetKey);
-      });
-    });
   }
 
   function switchTab(tabId) {
-    document.querySelectorAll('.nav-tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.category-tab').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
 
-    const activeBtn = document.querySelector(`.nav-tab-btn[data-tab="${tabId}"]`);
+    const activeBtn = document.querySelector(`.category-tab[data-tab="${tabId}"]`);
     const activePane = document.getElementById(`tab-${tabId}`);
 
     if (activeBtn) activeBtn.classList.add('active');
     if (activePane) activePane.classList.add('active');
 
     if (tabId === 'today') renderTodayView();
+    if (tabId === 'backlogs') renderBacklogsView();
     if (tabId === 'errorbook') renderErrorBook();
   }
 
   function getCurrentFilter() {
-    const activeBtn = document.querySelector('.filter-btn.active');
+    const activeBtn = document.querySelector('.filter-pill.active');
     return activeBtn ? activeBtn.getAttribute('data-filter') : 'all';
   }
 
-  // Date countdown and header stats
   function updateDateDisplay() {
     const today = new Date(state.simulatedDate + 'T00:00:00');
     const examDate = new Date(JEE_DATA.examDate + 'T00:00:00');
@@ -131,11 +116,10 @@
 
     const daysLeftNum = document.getElementById('daysLeftNum');
     if (daysLeftNum) {
-      daysLeftNum.textContent = diffDays > 0 ? diffDays : (diffDays === 0 ? 'DAY 0' : 'DONE');
+      daysLeftNum.textContent = diffDays > 0 ? diffDays : (diffDays === 0 ? '0' : 'DONE');
     }
 
-    // Determine active phase
-    let activePhaseText = 'Exam Mode';
+    let activePhaseText = 'Exam Preparation';
     for (const phase of JEE_DATA.phases) {
       const pStart = new Date(phase.startDate + 'T00:00:00');
       const pEnd = new Date(phase.endDate + 'T23:59:59');
@@ -145,12 +129,14 @@
       }
     }
     const phasePill = document.getElementById('activePhasePill');
-    if (phasePill) {
-      phasePill.textContent = activePhaseText;
-    }
+    if (phasePill) phasePill.textContent = activePhaseText;
+
+    // Daily hours text
+    const todayHours = state.studyHours[state.simulatedDate] || 0;
+    const hoursEl = document.getElementById('todayHoursLoggedText');
+    if (hoursEl) hoursEl.textContent = `${todayHours.toFixed(1)} hrs`;
   }
 
-  // Update All Metrics
   function updateMetrics() {
     let totalTasks = 0;
     let completedTasks = 0;
@@ -159,8 +145,14 @@
     let mathTotal = 0, mathDone = 0;
     let chemTotal = 0, chemDone = 0;
     let mocksDone = state.mocks.length;
+    let totalPyqsCount = 0;
 
-    // Phase 1 to 3
+    // Count PYQs from counts state
+    for (const key in state.pyqCounts) {
+      totalPyqsCount += (state.pyqCounts[key] || 0);
+    }
+
+    // Phases 1 to 3
     for (const phase of JEE_DATA.phases) {
       if (phase.blocks) {
         for (const block of phase.blocks) {
@@ -203,7 +195,7 @@
     const mathPct = mathTotal > 0 ? Math.round((mathDone / mathTotal) * 100) : 0;
     const chemPct = chemTotal > 0 ? Math.round((chemDone / chemTotal) * 100) : 0;
 
-    // Master progress bar compliant with Modern Web Guidance
+    // Progress Bar (Modern Web Guidance Compliant)
     const masterProgressBar = document.getElementById('masterProgressBar');
     if (masterProgressBar) {
       masterProgressBar.value = overallPct;
@@ -216,45 +208,96 @@
     const ratioText = document.getElementById('tasksCompletedRatio');
     if (ratioText) ratioText.textContent = `${completedTasks} / ${totalTasks} tasks completed`;
 
-    const pText = document.getElementById('phyProgressText');
-    if (pText) pText.textContent = `${phyPct}% (${phyDone}/${phyTotal})`;
+    // Subject Mini Bars
+    const phyVal = document.getElementById('phyMiniVal');
+    const phyBar = document.getElementById('phyMiniBar');
+    if (phyVal && phyBar) {
+      phyVal.textContent = `${phyPct}% (${phyDone}/${phyTotal})`;
+      phyBar.style.width = `${phyPct}%`;
+    }
 
-    const mText = document.getElementById('mathProgressText');
-    if (mText) mText.textContent = `${mathPct}% (${mathDone}/${mathTotal})`;
+    const mathVal = document.getElementById('mathMiniVal');
+    const mathBar = document.getElementById('mathMiniBar');
+    if (mathVal && mathBar) {
+      mathVal.textContent = `${mathPct}% (${mathDone}/${mathTotal})`;
+      mathBar.style.width = `${mathPct}%`;
+    }
 
-    const cText = document.getElementById('chemProgressText');
-    if (cText) cText.textContent = `${chemPct}% (${chemDone}/${chemTotal})`;
+    const chemVal = document.getElementById('chemMiniVal');
+    const chemBar = document.getElementById('chemMiniBar');
+    if (chemVal && chemBar) {
+      chemVal.textContent = `${chemPct}% (${chemDone}/${chemTotal})`;
+      chemBar.style.width = `${chemPct}%`;
+    }
 
-    const mockText = document.getElementById('mocksCountText');
-    if (mockText) mockText.textContent = `${mocksDone} / 19`;
+    const mockCountEl = document.getElementById('mockPillCount');
+    if (mockCountEl) mockCountEl.textContent = `${mocksDone} / 19 Mocks`;
+
+    const pyqStatEl = document.getElementById('totalPyqsSolvedStat');
+    if (pyqStatEl) pyqStatEl.textContent = totalPyqsCount;
+
+    // Study streak
+    const streakDays = Object.keys(state.studyHours).filter(k => (state.studyHours[k] || 0) > 0).length || 1;
+    const streakEl = document.getElementById('studyStreakStat');
+    if (streakEl) streakEl.textContent = `${streakDays} ${streakDays === 1 ? 'Day' : 'Days'}`;
   }
 
-  // Toggle Task Completion
   function toggleTask(taskId) {
     state.tasks[taskId] = !state.tasks[taskId];
     saveState();
-    
-    // Update active styles on the item
+
     const el = document.getElementById(`task_row_${taskId}`);
     if (el) {
-      el.classList.toggle('completed', !!state.tasks[taskId]);
+      el.classList.toggle('done', !!state.tasks[taskId]);
       const cb = el.querySelector('input[type="checkbox"]');
       if (cb) cb.checked = !!state.tasks[taskId];
     }
 
-    // Refresh block badges & today view
     renderBlockBadges();
     if (document.getElementById('tab-today').classList.contains('active')) {
       renderTodayView();
     }
   }
 
-  // Render Roadmap with filters
+  // Adjust PYQ practice counter
+  function adjustPyq(chapterKey, delta) {
+    const current = state.pyqCounts[chapterKey] || 0;
+    const updated = Math.max(0, current + delta);
+    state.pyqCounts[chapterKey] = updated;
+
+    // Auto-check the pyq task if target 30 is reached
+    const pyqTaskId = `${chapterKey}_pyqs`;
+    if (updated >= 30 && !state.tasks[pyqTaskId]) {
+      state.tasks[pyqTaskId] = true;
+    } else if (updated < 30 && state.tasks[pyqTaskId] && delta < 0) {
+      state.tasks[pyqTaskId] = false;
+    }
+
+    saveState();
+    renderRoadmap(getCurrentFilter());
+    if (document.getElementById('tab-today').classList.contains('active')) {
+      renderTodayView();
+    }
+  }
+
+  // Set chapter confidence rating
+  function setConfidence(chapterKey, level) {
+    if (state.confidence[chapterKey] === level) {
+      delete state.confidence[chapterKey]; // toggle off
+    } else {
+      state.confidence[chapterKey] = level;
+    }
+    saveState();
+    renderRoadmap(getCurrentFilter());
+  }
+
+  // Render Roadmap with filters & real-time search
   function renderRoadmap(filter = 'all') {
     const container = document.getElementById('roadmapContainer');
     if (!container) return;
 
     const todayDate = new Date(state.simulatedDate + 'T00:00:00');
+    const q = state.searchQuery;
     let html = '';
 
     JEE_DATA.phases.forEach(phase => {
@@ -294,62 +337,75 @@
 
           if (filter === 'incomplete' && blockDoneCount === blockTasksCount) return;
 
+          // Search filtering
+          if (q) {
+            let matchesSearch = false;
+            if (block.type === 'study') {
+              for (const sub of ['physics', 'maths', 'chemistry']) {
+                const s = block.subjects[sub];
+                if (s.chapter.toLowerCase().includes(q) || s.notes.toLowerCase().includes(q)) {
+                  matchesSearch = true;
+                  break;
+                }
+              }
+            } else if (block.title.toLowerCase().includes(q) || block.taskText.toLowerCase().includes(q)) {
+              matchesSearch = true;
+            }
+            if (!matchesSearch) return;
+          }
+
           const isAllDone = blockTasksCount > 0 && blockDoneCount === blockTasksCount;
 
           if (block.type === 'study') {
             blocksHtml += `
-              <div class="block-card ${isToday ? 'active-today' : ''}" id="card_${block.id}">
-                ${isToday ? '<span class="today-pulse-pill">⚡ TODAY\'S TARGET</span>' : ''}
-                <div class="block-head">
-                  <div class="block-date-range">📅 ${block.dateRange}</div>
-                  <div class="block-completion-badge ${isAllDone ? 'all-done' : ''}" id="badge_${block.id}">
+              <div class="study-block-card ${isToday ? 'active-today-card' : ''}" id="card_${block.id}">
+                <div class="block-header-line">
+                  <div class="block-date-wrap">
+                    <span class="date-text">${block.dateRange}</span>
+                    ${isToday ? '<span class="today-chip">Today\'s Active Target</span>' : ''}
+                  </div>
+                  <div class="block-done-badge ${isAllDone ? 'all-complete' : ''}" id="badge_${block.id}">
                     ${blockDoneCount} / ${blockTasksCount} Tasks Done
                   </div>
                 </div>
 
-                <div class="subjects-grid">
-                  <!-- Physics -->
-                  ${renderSubjectColumn(block, 'physics', block.subjects.physics)}
-                  <!-- Maths -->
-                  ${renderSubjectColumn(block, 'maths', block.subjects.maths)}
-                  <!-- Chemistry -->
-                  ${renderSubjectColumn(block, 'chemistry', block.subjects.chemistry)}
+                <div class="subjects-editorial-grid">
+                  ${renderSubjectEditorialCard(block, 'physics', block.subjects.physics)}
+                  ${renderSubjectEditorialCard(block, 'maths', block.subjects.maths)}
+                  ${renderSubjectEditorialCard(block, 'chemistry', block.subjects.chemistry)}
                 </div>
               </div>
             `;
           } else if (block.type === 'mock' || block.type === 'review_and_mock') {
-            // Mock card
             blocksHtml += `
-              <div class="mock-card ${isToday ? 'active-today' : ''}" id="card_${block.id}">
-                <div class="mock-card-header">
-                  <div class="mock-card-title">📝 ${block.title} (${block.dateRange})</div>
-                  <div class="block-completion-badge ${isAllDone ? 'all-done' : ''}" id="badge_${block.id}">
-                    ${blockDoneCount} / ${blockTasksCount} Completed
+              <div class="mock-editorial-card ${isToday ? 'active-today-card' : ''}" id="card_${block.id}">
+                <div class="mock-editorial-header">
+                  <div class="title-group">
+                    <h3>${block.title}</h3>
+                    <p style="font-size: 0.85rem; color: var(--color-muted); margin-top: 2px;">${block.taskText}</p>
                   </div>
+                  <span class="date-badge">${block.dateRange}</span>
                 </div>
-                <p style="font-size: 0.85rem; color: #cbd5e1; margin-bottom: 0.75rem;">${block.taskText}</p>
-                
-                <div class="mock-tasks-list">
+
+                <div class="mock-checklist-grid">
                   ${block.checklist.map(item => {
                     const taskId = `${block.id}_${item.id}`;
                     const isChecked = !!state.tasks[taskId];
                     return `
-                      <div class="task-item ${isChecked ? 'completed' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
-                        <input type="checkbox" class="task-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
-                        <div class="task-desc">
-                          <span class="task-label">${item.label}</span>
+                      <div class="task-entry ${isChecked ? 'done' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
+                        <input type="checkbox" class="custom-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
+                        <div class="task-text-group">
+                          <span class="task-title">${item.label}</span>
                         </div>
                       </div>
                     `;
                   }).join('')}
                 </div>
 
-                <div class="mock-action-row">
+                <div style="display: flex; gap: 10px; margin-top: 12px;">
                   <button class="btn-primary" onclick="App.quickLogMock('${block.title}')">
-                    + Log Score in Error Book
-                  </button>
-                  <button class="btn-secondary" onclick="App.launchTimerPreset('mock')">
-                    ⏱️ Start 3-Hour Exam Timer
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                    Log Score in Error Book
                   </button>
                 </div>
               </div>
@@ -359,7 +415,7 @@
       }
 
       // Phase 4 Daily Grid
-      if (phase.days) {
+      if (phase.days && (!q || 'mock exam test shift revision pyq'.includes(q))) {
         let phase4DaysHtml = '';
         phase.days.forEach(day => {
           const dDate = new Date(day.date + 'T00:00:00');
@@ -376,99 +432,139 @@
           if (filter === 'incomplete' && dayDoneCount === dayTasksCount) return;
 
           phase4DaysHtml += `
-            <div class="phase4-day-card ${isToday ? 'active-today' : ''}">
-              <div class="phase4-day-head">
-                <span style="color: #fda4af;">Day ${day.dayNum} (${day.label})</span>
-                <span class="block-completion-badge ${dayDoneCount === 3 ? 'all-done' : ''}">
+            <div class="p4-day-card ${isToday ? 'active-today-card' : ''}">
+              <div class="p4-day-head">
+                <span class="day-num">Day ${day.dayNum} · ${day.label}</span>
+                <span class="block-done-badge ${dayDoneCount === 3 ? 'all-complete' : ''}">
                   ${dayDoneCount}/3 Done
                 </span>
               </div>
-              <div style="font-size: 0.8rem; color: #f8fafc; font-weight: 700;">
-                Target Paper: ${day.paper}
+
+              <div class="p4-target-paper">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                ${day.paper}
               </div>
 
-              <div class="phase4-slots-list">
-                <!-- Slot 1 Morning Test -->
-                ${renderP4Task(day.dayNum, 0, 'Morning (9:00 AM – 12:00 PM)', 'Full-length 3-hour PYQ shift paper')}
-                <!-- Slot 2 Afternoon Analysis -->
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                ${renderP4Task(day.dayNum, 0, 'Morning (9:00 AM – 12:00 PM)', 'Full-length 3-hour shift paper sitting')}
                 ${renderP4Task(day.dayNum, 1, 'Afternoon (2:00 PM – 5:00 PM)', 'Strict paper analysis & blunder classification')}
-                <!-- Slot 3 Evening Revision -->
-                ${renderP4Task(day.dayNum, 2, 'Evening (6:00 PM – 9:30 PM)', 'NCERT line-read, Formula Sheet & past errors')}
+                ${renderP4Task(day.dayNum, 2, 'Evening (6:00 PM – 9:30 PM)', 'NCERT lines, physics formulas & error revision')}
               </div>
             </div>
           `;
         });
 
-        blocksHtml += `
-          <div class="phase4-daily-grid">
-            ${phase4DaysHtml}
-          </div>
-        `;
+        if (phase4DaysHtml.trim() !== '') {
+          blocksHtml += `
+            <div class="phase4-editorial-grid">
+              ${phase4DaysHtml}
+            </div>
+          `;
+        }
       }
 
       if (blocksHtml.trim() !== '') {
         html += `
-          <section class="phase-section">
-            <div class="phase-header-card">
-              <div class="phase-title-group">
-                <h2>
-                  <span class="phase-badge">Phase ${phase.number}</span>
-                  ${phase.title}
-                </h2>
+          <div class="phase-group">
+            <div class="phase-editorial-head">
+              <div>
+                <span class="phase-num-tag">Phase ${phase.number}</span>
+                <h2>${phase.title}</h2>
                 <div class="phase-goal">${phase.goal}</div>
               </div>
-              <div class="phase-dates">${phase.dateRange}</div>
+              <div class="phase-date-label">${phase.dateRange}</div>
             </div>
-            <div class="blocks-container">
+
+            <div class="phase-blocks-list">
               ${blocksHtml}
             </div>
-          </section>
+          </div>
         `;
       }
     });
 
     if (html.trim() === '') {
-      html = `
-        <div style="text-align: center; padding: 3rem; color: var(--text-muted); background: var(--bg-surface); border-radius: var(--radius-lg);">
-          <h3>No matching blocks for this filter</h3>
-          <p style="margin-top: 0.5rem; font-size: 0.85rem;">Try selecting "All Phases" to see the full 67-day calendar.</p>
+      container.innerHTML = `
+        <div style="text-align: center; padding: 48px; background: var(--color-surface-card); border-radius: var(--rounded-lg); border: 1px solid var(--color-hairline);">
+          <h3 style="font-size: 1.25rem; color: var(--color-ink);">No matching chapters found</h3>
+          <p style="color: var(--color-muted); font-size: 0.85rem; margin-top: 4px;">Try clearing your search query or selecting "All Phases".</p>
         </div>
       `;
+    } else {
+      container.innerHTML = html;
     }
-
-    container.innerHTML = html;
   }
 
-  function renderSubjectColumn(block, subKey, subData) {
-    const subNames = { physics: 'Physics', maths: 'Maths', chemistry: 'Chemistry' };
+  function renderSubjectEditorialCard(block, subKey, subData) {
+    const subLabels = { physics: 'Physics', maths: 'Mathematics', chemistry: 'Chemistry' };
+    const chapterKey = `${block.id}_${subKey}`;
+    const pyqCount = state.pyqCounts[chapterKey] || 0;
+    const conf = state.confidence[chapterKey] || '';
+
+    // Icons
+    let subIconSvg = '';
+    if (subKey === 'physics') {
+      subIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="2"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>`;
+    } else if (subKey === 'maths') {
+      subIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7v13M15 7v13"></path></svg>`;
+    } else {
+      subIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 2v7.31L4.62 19.86A2 2 0 0 0 6.38 23h11.24a2 2 0 0 0 1.76-3.14L14 9.31V2"></path><line x1="8.5" y1="2" x2="15.5" y2="2"></line><line x1="7" y1="16" x2="17" y2="16"></line></svg>`;
+    }
+
     return `
-      <div class="subject-col ${subKey}">
-        <div class="subject-title-row">
-          <span class="subject-name-tag">${subNames[subKey]}</span>
-          <span class="chapter-roi-tag">${subData.roi || 'Core'}</span>
+      <div class="subject-item-card">
+        <div class="subject-item-top">
+          <span class="subject-badge-pill ${subKey}">
+            ${subIconSvg}
+            ${subLabels[subKey]}
+          </span>
+
+          <!-- Confidence dots -->
+          <div class="confidence-selector" title="Confidence: Red (Revisit), Amber (Moderate), Green (Mastered)">
+            <span class="conf-dot ${conf === 'red' ? 'active-red' : ''}" onclick="App.setConfidence('${chapterKey}', 'red')"></span>
+            <span class="conf-dot ${conf === 'amber' ? 'active-amber' : ''}" onclick="App.setConfidence('${chapterKey}', 'amber')"></span>
+            <span class="conf-dot ${conf === 'green' ? 'active-green' : ''}" onclick="App.setConfidence('${chapterKey}', 'green')"></span>
+          </div>
         </div>
-        <div>
-          <div class="chapter-title">${subData.chapter}</div>
-          <div class="chapter-notes">${subData.notes}</div>
+
+        <div class="subject-info">
+          <div class="chap-title">${subData.chapter}</div>
+          <div class="chap-notes">${subData.notes}</div>
+          <div class="chap-roi">${subData.roi || 'Core Syllabus'}</div>
         </div>
-        <div class="chapter-checklist">
+
+        <!-- 3 Tasks -->
+        <div class="chapter-tasks-list">
           ${JEE_DATA.rules.map(rule => {
             const taskId = `${block.id}_${subKey}_${rule.id}`;
             const isChecked = !!state.tasks[taskId];
             return `
-              <div class="task-item ${isChecked ? 'completed' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
-                <input type="checkbox" class="task-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
-                <div class="task-desc">
-                  <span class="task-label">${rule.title}</span>
-                  <span class="task-sub">${rule.spec}</span>
+              <div class="task-entry ${isChecked ? 'done' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
+                <input type="checkbox" class="custom-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
+                <div class="task-text-group">
+                  <span class="task-title">${rule.title}</span>
+                  <span class="task-desc">${rule.spec}</span>
                 </div>
-                <button class="task-timer-btn" title="Start timer for this task" onclick="event.stopPropagation(); App.launchTimerPreset('${rule.id}')">
-                  ⏱️
-                </button>
               </div>
             `;
           }).join('')}
         </div>
+
+        <!-- PYQ Count Selector -->
+        <div class="pyq-counter-row">
+          <span class="label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+            PYQs Solved
+          </span>
+          <div class="pyq-controls">
+            <button class="btn-mini-step" onclick="App.adjustPyq('${chapterKey}', -5)">-5</button>
+            <button class="btn-mini-step" onclick="App.adjustPyq('${chapterKey}', -1)">-</button>
+            <span class="pyq-count-val">${pyqCount} / 40</span>
+            <button class="btn-mini-step" onclick="App.adjustPyq('${chapterKey}', 1)">+</button>
+            <button class="btn-mini-step" onclick="App.adjustPyq('${chapterKey}', 5)">+5</button>
+          </div>
+        </div>
+
       </div>
     `;
   }
@@ -477,11 +573,11 @@
     const taskId = `p4_d${dayNum}_s${slotIdx}`;
     const isChecked = !!state.tasks[taskId];
     return `
-      <div class="task-item ${isChecked ? 'completed' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
-        <input type="checkbox" class="task-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
-        <div class="task-desc">
-          <span class="task-label">${slotTitle}</span>
-          <span class="task-sub">${slotDesc}</span>
+      <div class="task-entry ${isChecked ? 'done' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
+        <input type="checkbox" class="custom-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
+        <div class="task-text-group">
+          <span class="task-title">${slotTitle}</span>
+          <span class="task-desc">${slotDesc}</span>
         </div>
       </div>
     `;
@@ -510,7 +606,7 @@
           }
 
           badgeEl.textContent = `${done} / ${total} Tasks Done`;
-          badgeEl.classList.toggle('all-done', total > 0 && done === total);
+          badgeEl.classList.toggle('all-complete', total > 0 && done === total);
         });
       }
     });
@@ -525,7 +621,6 @@
     const heading = document.getElementById('todayDateHeading');
     if (heading) heading.textContent = dateFormatted;
 
-    // Find active phase and block
     let activePhase = null;
     let activeBlock = null;
 
@@ -553,8 +648,8 @@
     const badge = document.getElementById('todayProgressBadge');
 
     if (!activePhase) {
-      if (subTitle) subTitle.textContent = 'Outside Roadmap Schedule';
-      if (content) content.innerHTML = '<p style="color: var(--text-muted);">Selected date is outside the Nov 15 – Jan 20 schedule window.</p>';
+      if (subTitle) subTitle.textContent = 'Outside Roadmap Schedule Window';
+      if (content) content.innerHTML = '<p style="color: var(--color-muted);">Selected date is outside the Nov 15 – Jan 20 schedule window.</p>';
       return;
     }
 
@@ -574,13 +669,13 @@
 
         if (content) {
           content.innerHTML = `
-            <div style="margin-bottom: 1rem;">
-              <span style="font-size: 0.9rem; font-weight: 700; color: #f1f5f9;">Active Window: ${activeBlock.dateRange}</span>
+            <div style="margin-bottom: 16px;">
+              <span style="font-family: var(--font-serif); font-size: 1.2rem; color: var(--color-ink);">Target Window: ${activeBlock.dateRange}</span>
             </div>
-            <div class="subjects-grid">
-              ${renderSubjectColumn(activeBlock, 'physics', activeBlock.subjects.physics)}
-              ${renderSubjectColumn(activeBlock, 'maths', activeBlock.subjects.maths)}
-              ${renderSubjectColumn(activeBlock, 'chemistry', activeBlock.subjects.chemistry)}
+            <div class="subjects-editorial-grid">
+              ${renderSubjectEditorialCard(activeBlock, 'physics', activeBlock.subjects.physics)}
+              ${renderSubjectEditorialCard(activeBlock, 'maths', activeBlock.subjects.maths)}
+              ${renderSubjectEditorialCard(activeBlock, 'chemistry', activeBlock.subjects.chemistry)}
             </div>
           `;
         }
@@ -593,18 +688,18 @@
         if (badge) badge.textContent = `${done} / ${total} Mock Tasks Done`;
         if (content) {
           content.innerHTML = `
-            <div class="mock-card" style="margin-top: 1rem;">
-              <div class="mock-card-title">📝 ${activeBlock.title}</div>
-              <p style="font-size: 0.85rem; color: #cbd5e1; margin: 0.5rem 0;">${activeBlock.taskText}</p>
-              <div class="mock-tasks-list">
+            <div class="mock-editorial-card">
+              <h3>${activeBlock.title}</h3>
+              <p style="font-size: 0.85rem; color: var(--color-muted); margin: 6px 0 16px 0;">${activeBlock.taskText}</p>
+              <div class="mock-checklist-grid">
                 ${activeBlock.checklist.map(item => {
                   const taskId = `${activeBlock.id}_${item.id}`;
                   const isChecked = !!state.tasks[taskId];
                   return `
-                    <div class="task-item ${isChecked ? 'completed' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
-                      <input type="checkbox" class="task-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
-                      <div class="task-desc">
-                        <span class="task-label">${item.label}</span>
+                    <div class="task-entry ${isChecked ? 'done' : ''}" id="task_row_${taskId}" onclick="App.toggleTask('${taskId}')">
+                      <input type="checkbox" class="custom-checkbox" ${isChecked ? 'checked' : ''} onclick="event.stopPropagation(); App.toggleTask('${taskId}')">
+                      <div class="task-text-group">
+                        <span class="task-title">${item.label}</span>
                       </div>
                     </div>
                   `;
@@ -615,7 +710,6 @@
         }
       }
     } else if (activePhase.id === 'phase4') {
-      // Find today's day in phase 4
       const p4Day = activePhase.days.find(d => {
         const dDate = new Date(d.date + 'T00:00:00');
         return dDate.toDateString() === today.toDateString();
@@ -629,26 +723,40 @@
 
       if (content) {
         content.innerHTML = `
-          <div style="background: var(--bg-surface-elevated); padding: 1.25rem; border-radius: var(--radius-lg); border: 1px solid var(--border-subtle);">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-              <h3 style="color: #fda4af; font-size: 1.1rem;">Phase 4 Day ${p4Day.dayNum}: ${p4Day.paper}</h3>
-              <span class="rule-badge" style="background: rgba(244, 63, 94, 0.2); color: #fda4af;">STRICT: NO NEW CHAPTERS</span>
+          <div class="study-block-card">
+            <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 16px; border-bottom: 1px solid var(--color-hairline); padding-bottom: 8px;">
+              <h3>Phase 4 Day ${p4Day.dayNum}: ${p4Day.paper}</h3>
+              <span class="badge-coral">Strict: No New Chapters</span>
             </div>
-            <div class="phase4-slots-list">
-              ${renderP4Task(p4Day.dayNum, 0, 'Morning (9:00 AM – 12:00 PM)', 'Full-length 3-hour PYQ shift paper in one single sitting')}
-              ${renderP4Task(p4Day.dayNum, 1, 'Afternoon (2:00 PM – 5:00 PM)', 'Strict paper analysis: mark blunder questions vs didn\'t know')}
-              ${renderP4Task(p4Day.dayNum, 2, 'Evening (6:00 PM – 9:30 PM)', 'Re-read NCERT Inorganic & Biomolecules, revise Physics Formulas, re-solve errors')}
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              ${renderP4Task(p4Day.dayNum, 0, 'Morning (9:00 AM – 12:00 PM)', 'Full-length 3-hour shift paper simulation')}
+              ${renderP4Task(p4Day.dayNum, 1, 'Afternoon (2:00 PM – 5:00 PM)', 'Strict paper analysis & blunder classification')}
+              ${renderP4Task(p4Day.dayNum, 2, 'Evening (6:00 PM – 9:30 PM)', 'NCERT line-read, physics formulas & error revision')}
             </div>
           </div>
         `;
       }
     }
 
-    // Load today's notes
     const noteField = document.getElementById('todayNotesInput');
     if (noteField) {
       noteField.value = state.notes[state.simulatedDate] || '';
     }
+  }
+
+  function addStudyHours(amount) {
+    const current = state.studyHours[state.simulatedDate] || 0;
+    state.studyHours[state.simulatedDate] = current + amount;
+    saveState();
+    updateDateDisplay();
+    showToast(`Logged ${amount} hr(s) study time`);
+  }
+
+  function resetTodayHours() {
+    state.studyHours[state.simulatedDate] = 0;
+    saveState();
+    updateDateDisplay();
+    showToast('Reset today\'s study hours');
   }
 
   function saveTodayNotes() {
@@ -656,125 +764,79 @@
     if (noteField) {
       state.notes[state.simulatedDate] = noteField.value;
       saveState();
-      showToast('Daily study notes saved');
+      showToast('Daily notes saved');
     }
   }
 
-  // Timer Implementation
-  function setTimerPreset(presetKey) {
-    if (!PRESETS[presetKey]) return;
-    currentPreset = presetKey;
-    const preset = PRESETS[presetKey];
-    timerTotalSeconds = preset.minutes * 60;
-    timerSecondsLeft = timerTotalSeconds;
+  // Backlog Sweeper Implementation
+  function renderBacklogsView() {
+    const container = document.getElementById('backlogListContainer');
+    const badge = document.getElementById('backlogPendingCountBadge');
+    if (!container) return;
 
-    document.querySelectorAll('.timer-preset-btn').forEach(b => {
-      b.classList.toggle('active', b.getAttribute('data-preset') === presetKey);
-    });
+    let incompleteChapters = [];
 
-    const modeLabel = document.getElementById('timerModeLabel');
-    if (modeLabel) modeLabel.textContent = preset.label;
-
-    updateTimerDisplay();
-    if (timerIsRunning) toggleTimer(); // stop if running
-  }
-
-  function launchTimerPreset(presetKey) {
-    // Map rule IDs to timer presets
-    const mapping = {
-      video: 'oneshot',
-      notes: 'ncert',
-      pyqs: 'pyq',
-      mock: 'mock',
-      analysis: 'analysis'
-    };
-    const key = mapping[presetKey] || presetKey;
-    switchTab('timer');
-    setTimerPreset(key);
-  }
-
-  function toggleTimer() {
-    const btn = document.getElementById('timerToggleBtn');
-    if (timerIsRunning) {
-      clearInterval(timerInterval);
-      timerIsRunning = false;
-      if (btn) {
-        btn.textContent = 'Resume Session';
-        btn.classList.remove('running');
-      }
-    } else {
-      timerIsRunning = true;
-      if (btn) {
-        btn.textContent = 'Pause Session';
-        btn.classList.add('running');
-      }
-      timerInterval = setInterval(() => {
-        if (timerSecondsLeft > 0) {
-          timerSecondsLeft--;
-          updateTimerDisplay();
-        } else {
-          clearInterval(timerInterval);
-          timerIsRunning = false;
-          if (btn) {
-            btn.textContent = 'Start Session';
-            btn.classList.remove('running');
+    // Scan Phases 1, 2, 3
+    for (const phase of JEE_DATA.phases.slice(0, 3)) {
+      for (const block of phase.blocks) {
+        if (block.type === 'study') {
+          for (const sub of ['physics', 'maths', 'chemistry']) {
+            const chap = block.subjects[sub];
+            const tasksPending = JEE_DATA.rules.filter(r => !state.tasks[`${block.id}_${sub}_${r.id}`]);
+            if (tasksPending.length > 0) {
+              incompleteChapters.push({
+                phase: phase.number,
+                blockId: block.id,
+                dateRange: block.dateRange,
+                subject: sub,
+                chapter: chap.chapter,
+                notes: chap.notes,
+                pendingTasks: tasksPending
+              });
+            }
           }
-          playTimerAlarm();
-          showToast('Session complete! Time to analyze or take a break.');
         }
-      }, 1000);
-    }
-  }
-
-  function resetTimer() {
-    if (timerIsRunning) {
-      clearInterval(timerInterval);
-      timerIsRunning = false;
-      const btn = document.getElementById('timerToggleBtn');
-      if (btn) {
-        btn.textContent = 'Start Session';
-        btn.classList.remove('running');
       }
     }
-    timerSecondsLeft = timerTotalSeconds;
-    updateTimerDisplay();
-  }
 
-  function updateTimerDisplay() {
-    const hours = Math.floor(timerSecondsLeft / 3600);
-    const minutes = Math.floor((timerSecondsLeft % 3600) / 60);
-    const seconds = timerSecondsLeft % 60;
+    if (badge) badge.textContent = `${incompleteChapters.length} Incomplete Chapters`;
 
-    const display = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-    const el = document.getElementById('timerDisplay');
-    if (el) el.textContent = display;
-  }
-
-  // Synthesize gentle sound using Web Audio API (zero external mp3 dependency!)
-  function playTimerAlarm() {
-    try {
-      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, audioCtx.currentTime); // A5
-      osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.8);
-
-      gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
-
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.8);
-    } catch (e) {
-      console.log('Audio alert fallback:', e);
+    if (incompleteChapters.length === 0) {
+      container.innerHTML = `
+        <div style="text-align: center; padding: 32px; background: var(--color-canvas); border-radius: var(--rounded-md); border: 1px solid var(--color-hairline);">
+          <h3 style="color: var(--color-success); font-size: 1.25rem;">All Chapters Completely Cleared!</h3>
+          <p style="color: var(--color-muted); font-size: 0.85rem; margin-top: 4px;">Zero backlogs across Phase 1, 2, and 3. You are fully primed for Phase 4 mock lock-in.</p>
+        </div>
+      `;
+      return;
     }
+
+    container.innerHTML = incompleteChapters.map(item => `
+      <div class="study-block-card" style="padding: 16px; margin-bottom: 0;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;">
+          <div>
+            <span style="font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; color: var(--color-primary); font-weight: 600;">Phase ${item.phase} · ${item.dateRange}</span>
+            <h4 style="font-size: 1.15rem; color: var(--color-ink);">${item.chapter} <span style="font-size: 0.8rem; font-weight: normal; color: var(--color-muted);">(${item.subject})</span></h4>
+          </div>
+          <span class="rule-spec-tag">${item.pendingTasks.length} Pending</span>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          ${item.pendingTasks.map(r => {
+            const taskId = `${item.blockId}_${item.subject}_${r.id}`;
+            return `
+              <div class="task-entry" onclick="App.toggleTask('${taskId}'); App.renderBacklogsView();">
+                <input type="checkbox" class="custom-checkbox" onclick="event.stopPropagation(); App.toggleTask('${taskId}'); App.renderBacklogsView();">
+                <span class="task-title">${r.title} — ${r.spec}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `).join('');
   }
 
-  // Error Book & Mock Logging
+  // Error Book & Mocks
   function saveMockEntry(event) {
     event.preventDefault();
     const name = document.getElementById('mockName').value.trim();
@@ -803,15 +865,15 @@
     saveState();
     renderErrorBook();
     event.target.reset();
-    showToast(`Mock logged! Score: ${total}/300`);
+    showToast(`Logged Mock Score: ${total}/300`);
   }
 
   function deleteMockEntry(id) {
-    if (confirm('Delete this mock test log?')) {
+    if (confirm('Delete this mock test record?')) {
       state.mocks = state.mocks.filter(m => m.id !== id);
       saveState();
       renderErrorBook();
-      showToast('Mock test record removed');
+      showToast('Mock record removed');
     }
   }
 
@@ -846,11 +908,11 @@
     saveState();
     renderErrorBook();
     event.target.reset();
-    showToast('Question logged in Error Book!');
+    showToast('Question added to Error Book');
   }
 
   function deleteErrorLog(id) {
-    if (confirm('Remove this question from the Error Book?')) {
+    if (confirm('Remove question from Error Book?')) {
       state.errors = state.errors.filter(e => e.id !== id);
       saveState();
       renderErrorBook();
@@ -863,20 +925,20 @@
     const mockTbody = document.getElementById('mockHistoryBody');
     if (mockTbody) {
       if (state.mocks.length === 0) {
-        mockTbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">No mock tests logged yet. Log your first paper above!</td></tr>`;
+        mockTbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--color-muted); padding: 24px;">No mock tests logged yet. Log your first shift test above!</td></tr>`;
       } else {
         mockTbody.innerHTML = state.mocks.map(m => `
           <tr>
             <td>${m.date}</td>
-            <td style="font-weight: 700; color: #f8fafc;">${m.name}</td>
-            <td style="color: var(--color-physics); font-weight: 600;">${m.phy}</td>
-            <td style="color: var(--color-chem); font-weight: 600;">${m.chem}</td>
-            <td style="color: var(--color-maths); font-weight: 600;">${m.math}</td>
-            <td style="font-weight: 800; color: #38bdf8;">${m.total} / 300</td>
-            <td><span class="tag-blunder">${m.blunders} Blunders</span></td>
-            <td><span class="tag-concept">${m.unsolved} Concept Gaps</span></td>
+            <td style="font-weight: 600; color: var(--color-ink);">${m.name}</td>
+            <td>${m.phy}</td>
+            <td>${m.chem}</td>
+            <td>${m.math}</td>
+            <td style="font-family: var(--font-serif); font-size: 1.1rem; color: var(--color-primary);">${m.total} / 300</td>
+            <td><span class="badge-blunder">${m.blunders} Blunders</span></td>
+            <td><span class="badge-concept">${m.unsolved} Gaps</span></td>
             <td>
-              <button class="btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="App.deleteMockEntry('${m.id}')">Delete</button>
+              <button class="btn-secondary" style="padding: 4px 8px; height: 28px; font-size: 0.75rem;" onclick="App.deleteMockEntry('${m.id}')">Delete</button>
             </td>
           </tr>
         `).join('');
@@ -887,23 +949,23 @@
     const errTbody = document.getElementById('errorLogBody');
     if (errTbody) {
       if (state.errors.length === 0) {
-        errTbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">Error Book is empty. Log mistakes from daily PYQs and Mocks!</td></tr>`;
+        errTbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--color-muted); padding: 24px;">Error Book is empty. Log question mistakes from daily PYQs and Mocks!</td></tr>`;
       } else {
         errTbody.innerHTML = state.errors.map(e => {
-          let badgeClass = 'tag-blunder';
+          let badgeClass = 'badge-blunder';
           let badgeLabel = 'Silly Blunder';
-          if (e.type === 'Concept') { badgeClass = 'tag-concept'; badgeLabel = 'Concept Gap'; }
-          if (e.type === 'Formula') { badgeClass = 'tag-formula'; badgeLabel = 'Formula Missed'; }
+          if (e.type === 'Concept') { badgeClass = 'badge-concept'; badgeLabel = 'Concept Gap'; }
+          if (e.type === 'Formula') { badgeClass = 'badge-formula'; badgeLabel = 'Formula Missed'; }
 
           return `
             <tr>
               <td><strong>${e.subject}</strong></td>
               <td>${e.chapter}</td>
               <td><span class="${badgeClass}">${badgeLabel}</span></td>
-              <td style="max-width: 320px; color: #cbd5e1;">${e.question}</td>
-              <td style="max-width: 320px; color: #34d399; font-weight: 500;">${e.remedy}</td>
+              <td style="max-width: 300px; color: var(--color-body);">${e.question}</td>
+              <td style="max-width: 300px; color: var(--color-primary); font-weight: 500;">${e.remedy}</td>
               <td>
-                <button class="btn-secondary" style="padding: 0.2rem 0.5rem; font-size: 0.75rem;" onclick="App.deleteErrorLog('${e.id}')">Delete</button>
+                <button class="btn-secondary" style="padding: 4px 8px; height: 28px; font-size: 0.75rem;" onclick="App.deleteErrorLog('${e.id}')">Delete</button>
               </td>
             </tr>
           `;
@@ -921,7 +983,7 @@
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
-    showToast('Backup JSON downloaded successfully');
+    showToast('Backup JSON downloaded');
   }
 
   function importData(event) {
@@ -948,28 +1010,30 @@
   }
 
   function resetProgress() {
-    if (confirm('Are you sure you want to reset all checklist tasks, mocks, and errors? This cannot be undone.')) {
+    if (confirm('Are you sure you want to reset all checklist tasks, PYQ counters, and mock records?')) {
       if (confirm('Second confirmation: Really clear all study records?')) {
         state.tasks = {};
+        state.pyqCounts = {};
+        state.confidence = {};
         state.mocks = [];
         state.errors = [];
         state.notes = {};
+        state.studyHours = {};
         saveState();
         renderAll();
-        showToast('All progress reset.');
+        showToast('All records cleared');
       }
     }
   }
 
-  // Render everything
   function renderAll() {
     renderRoadmap(getCurrentFilter());
     renderTodayView();
     renderErrorBook();
+    renderBacklogsView();
     updateMetrics();
   }
 
-  // Toast feedback
   let toastTimeout = null;
   function showToast(msg) {
     const toast = document.getElementById('appToast');
@@ -985,25 +1049,24 @@
     }, 2800);
   }
 
-  // Expose API to window for DOM event handlers
   window.App = {
     toggleTask,
-    launchTimerPreset,
-    setTimerPreset,
-    toggleTimer,
-    resetTimer,
+    adjustPyq,
+    setConfidence,
+    addStudyHours,
+    resetTodayHours,
+    saveTodayNotes,
     saveMockEntry,
     deleteMockEntry,
     quickLogMock,
     saveErrorLog,
     deleteErrorLog,
-    saveTodayNotes,
+    renderBacklogsView,
     exportData,
     importData,
     resetProgress
   };
 
-  // Run on DOM ready
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
